@@ -49,4 +49,102 @@ def load_text()->str:
 
     return FALLBACK
 
-def build_hierarchy(text:str)->tuple[]
+def build_hierarchy(text:str)->tuple[dict[str,str],list[dict]]: # dict for parent and list[dict] for children
+    """
+    Create paragraph parents and sentence children.
+    Args:
+        - `text`: document text to organize
+    Returns:
+        - parent paragraphs and their linked child records
+
+    children           = best matched sentence with the query
+    parent paragraph   = contains the best match paragraph with the query
+    """
+
+    # suppose text = "hello \n i am swapnil \n \n working as ai engineer" => paragraphs = ["hello","i am swapnil","working as ai engineer"]
+    paragraphs = [p.replace("\n"," ").strip() for p in re.split(r"\n\s*\n",text) if p.strip()]  
+
+    parents,children={},[]
+
+    for paragraph in paragraphs:
+
+        # generated a unique id for parent
+        parent_id = uuid.uuid5(uuid.NAMESPACE_URL , paragraph).hex[:8]
+
+        parents[parent_id]=paragraph
+
+        for sentence in re.split(r"(?<=[.!?])\s+",paragraph):
+            """
+            r"(?<=[.!?])\s+" = Split the text wherever one or more whitespace characters occur immediately after ., !, or ?
+            
+            text = Hello World! How Are You? I am learning RAG. Semantic chunking is interesting!
+            sentences = [
+                            'hello world!',
+                            'how are you?',
+                            'i am learning rag.',
+                            'semantic chunking is interesting!'
+                        ]
+                "sentence" variable would iterate over this
+            """
+            if sentence:
+                children.append({
+                    "parent_id":parent_id,
+                    "text":sentence
+                })
+
+
+    return parents,children
+
+
+def overlap_score(query:str,text:str)->int:
+    """
+    Count meaningful words shared by a query and text.
+    Args:
+        - `query`: search question to compare
+        - `text`: candidate text to score
+    Returns: 
+        - number of shared terms
+    """
+
+    query_words = set(re.findall(r"[a-z]{3,}",query.lower()))
+    """
+    Suppose query is "What is the revenue for TechNova in FY2025?" => terms = {"what","the","revenue","for","technova","FY2025"}
+    """
+
+    """
+    Score would be the common number of unique words among query and text
+    """
+    score = len( query_words & set(re.findall(r"[a-z]{3,}",text.lower())) )
+    return score
+
+
+def main():
+    text=load_text()
+    parents,children = build_hierarchy(text)
+
+    query = " what is the total income or revenue for this year?"
+
+    ranked_children = sorted (
+        children,
+        key= lambda child : overlap_score(query,child["text"]),
+        reverse=True
+    )
+    """
+    Suppose child-1 score = 3
+            child-2 score = 1
+            child-3 score = 4
+
+    after sorting ranked_children = [ child-3 , child-1 , child-2 ] in descending order (as reverse = True )
+    """
+
+    best = ranked_children[0]
+
+    print("query            : ",query)
+    print("best child match : ",best["text"])
+    print("extended parent  : ",parents[best["parent_id"]])
+
+
+if __name__ == "__main__":
+    main()
+
+    
